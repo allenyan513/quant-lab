@@ -109,11 +109,38 @@ def test_docker_not_installed_says_what_to_do(monkeypatch):
     assert "install Docker Desktop" in e.value.fix
 
 
-def test_a_laptop_working_on_the_bucket_starts_no_node(tmp_path, no_docker):
-    cloud = Settings(data_root=tmp_path / "data", mode="cloud", data_origin=str(tmp_path / "master"), code_version="t")
-    with pytest.raises(node.NodeError, match="local data directory"):
+def test_on_a_laptop_working_on_a_bucket_the_container_gets_the_mode_and_the_credentials_read_only(tmp_path, no_docker):
+    """Cloud mode: the data node (the service) writes the master copy; a live node's container downloads from it, with the
+    laptop's Google credentials file mounted read-only."""
+    key = tmp_path / "adc.json"
+    key.write_text("{}")
+    cloud = Settings(data_root=tmp_path / "data", mode="cloud", data_origin="gs://some-bucket", code_version="t",
+                     google_credentials=key)
+    node.spawn(cloud, "daily", 300)
+    [run] = said(no_docker, "run")
+    assert "QUANTLAB_MODE=cloud" in run and "QUANTLAB_DATA_ORIGIN=gs://some-bucket" in run
+    assert f"{key.resolve()}:{docker.GOOGLE}:ro" in run and f"GOOGLE_APPLICATION_CREDENTIALS={docker.GOOGLE}" in run
+
+
+def test_a_local_laptop_gives_the_container_no_mode_and_no_google_file(settings, no_docker):
+    node.spawn(settings, "daily", 300)
+    [run] = said(no_docker, "run")
+    assert not [a for a in run if "QUANTLAB_MODE" in a or "GOOGLE" in a or "google" in a]
+
+
+def test_a_bucket_and_no_google_credentials_file_starts_no_container(tmp_path, no_docker):
+    cloud = Settings(data_root=tmp_path / "data", mode="cloud", data_origin="gs://some-bucket", code_version="t")
+    with pytest.raises(node.NodeError, match="no Google credentials file") as e:
         node.spawn(cloud, "daily", 300)
-    assert no_docker == []
+    assert "gcloud auth application-default login" in e.value.fix and no_docker == []
+
+
+def test_the_google_credentials_file_is_the_one_named_and_only_if_it_exists(tmp_path):
+    key = tmp_path / "key.json"
+    assert settings_mod.load({"GOOGLE_APPLICATION_CREDENTIALS": str(key)}).google_credentials is None
+    key.write_text("{}")
+    assert settings_mod.load({"GOOGLE_APPLICATION_CREDENTIALS": str(key)}).google_credentials == key
+    assert settings_mod.load({}).google_credentials is None                 # a test never looks in the home directory
 
 
 def test_the_gateway_is_the_laptop_also_from_a_container(monkeypatch):

@@ -7,12 +7,16 @@ node runs: `ql live start` builds the image and starts one container per node, `
                 (--restart unless-stopped): that is what brings the nodes back after the laptop restarts
     mounts      the data directory at /data (the node writes its account there, and updates the data), strategies/ and .env
                 read-only. Nothing of yours is copied into the image
+    cloud mode  the container runs in the laptop's mode (QUANTLAB_MODE, QUANTLAB_DATA_ORIGIN). On a laptop working on a
+                bucket it gets the laptop's Google credentials file, read-only, to download the data the data node wrote;
+                a live node writes nothing to the bucket (node.follow)
     port        the node's API (api.py), published on 127.0.0.1 only, the same number inside and outside
     IB Gateway  on the laptop, reached from the container as host.docker.internal (QUANTLAB_IB_HOST)
 
 Every `docker` command QuantLab runs is in this file; tests replace `_docker`. Checked on macOS with Docker Desktop
 (2026-12-21): a container reads the data as fast as the laptop does (the same replay: 82.8 s against 81.9 s) and reaches IB
-Gateway. An OS file lock is not shared with a container, which is why the data lock is a file (quantlab/data/lock.py).
+Gateway; on a laptop working on a bucket, a container with the Google credentials file followed the version the data
+node had written that day and replayed a strategy on it. An OS file lock is not shared with a container, which is why the data lock is a file (quantlab/data/lock.py).
 """
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ from . import paper
 IMAGE = "quantlab-node"
 FILE = "Dockerfile.node"
 GATEWAY = "host.docker.internal"        # the laptop, seen from a container
+GOOGLE = "/app/google-credentials.json"  # where a container finds the laptop's Google credentials file (cloud mode)
 BUILD_TIMEOUT = 1800                    # the first build downloads the dependencies
 
 
@@ -91,6 +96,7 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
             *(["-v", f"{env.resolve()}:/app/.env:ro"] if env is not None and env.is_file() else []),
             "--add-host", f"{GATEWAY}:host-gateway",
             "-e", f"QUANTLAB_IB_HOST={GATEWAY}", "-e", f"QUANTLAB_CODE_VERSION={settings.code_version}",
+            *_mode(settings),
             *(["-e", f"TZ={zone}"] if (zone := _zone()) else []),
             *_as_me(),
             "--entrypoint", "sh", IMAGE,
@@ -98,6 +104,17 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
             name, "--every", str(every), "--broker", broker, "--port", str(port), "--host", "0.0.0.0", "--hold"]
     _must(f"starting the container {c}", *args, timeout=120)
     return c
+
+
+def _mode(settings) -> list[str]:
+    """The container runs in the laptop's mode, whatever file said so. In cloud mode its data directory is the same copy of
+    the same master; a master in a bucket is read with the laptop's Google credentials file, given read-only."""
+    if not settings.cloud:
+        return []
+    args = ["-e", "QUANTLAB_MODE=cloud", "-e", f"QUANTLAB_DATA_ORIGIN={settings.data_origin}"]
+    if settings.google_credentials is not None:
+        args += ["-v", f"{settings.google_credentials.resolve()}:{GOOGLE}:ro", "-e", f"GOOGLE_APPLICATION_CREDENTIALS={GOOGLE}"]
+    return args
 
 
 def _zone() -> str | None:

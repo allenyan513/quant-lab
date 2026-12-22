@@ -12,7 +12,9 @@ heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
 
     follow(): when the data is behind the last close, what `ql data update` does (nobody has to run it every evening);
               a source that doesn't have the close yet, a failed check or another job writing the data is said in the log
-              and tried again DATA_RETRY seconds later, and the tick goes on with the data there is
+              and tried again DATA_RETRY seconds later, and the tick goes on with the data there is.
+              In cloud mode the node writes no data: the **data node** does (the service that runs the daily pipeline and
+              updates the master copy; Allen 2026-12-21), and a live node only follows what it wrote
     the data copy follows the master's newest version (mirror.ensure_fresh)
     T = the last day with data
     trader.tick(store, strategy, T): the strategy moves forward one day for every day the data has and the account has not
@@ -209,14 +211,24 @@ def follow(settings, say) -> str:
     """Bring the data up to the last close when it is behind: what `ql data update` does once the data is loaded
     (jobs/setup.py catch_up, under the same lock, so of several nodes one updates and the others find it done).
     -> "" when the data is there, else why it is not yet (also said in the log). Never raises: a node goes on with the data
-    it has. Data that a person must start (nothing loaded, a first load stopped midway, the fake data) is left alone."""
+    it has. Data that a person must start (nothing loaded, a first load stopped midway, the fake data) is left alone.
+    In cloud mode nothing is updated here: the data node writes the master copy, and this only says when it is behind
+    (every tick follows the master by itself, so the day is traded as soon as the data node has written it)."""
     from quantlab.data.load import last_settled_session  # lazy: loads pandas
     from quantlab.jobs import setup  # lazy: loads pandas
     due = last_settled_session()
     try:
+        if mirror.enabled(settings):
+            mirror.ensure_fresh(settings, log=say)
+            have = updated_through(Store(settings.data_root))
+            if have is not None and have >= due:
+                return ""
+            why = (f"the data ends {have or '(nothing yet)'}: waiting for the data node to write {due} to {settings.data_origin} "
+                   f"(a live node only reads it)")
+            say(f"{why}; said again in {DATA_RETRY // 60} minutes if it is still so")
+            return why
         if setup.state(settings) != "catch_up":
             return ""
-        mirror.ensure_fresh(settings, log=say)    # a copy of a master: what the master has already is not fetched again
         have = updated_through(Store(settings.data_root))
         if have is None or have >= due:
             return ""
@@ -342,9 +354,9 @@ def spawn(settings, name: str, every: int = EVERY, broker: str = SIM) -> str:
     terminal and comes back with Docker. Returns the container's name. Refuses a second node."""
     if status(settings, name, broker=broker) == RUNNING:
         raise NodeError(f"{name} has a node running on {broker} already ({docker.container(name, broker)})")
-    if mirror.enabled(settings):
-        raise NodeError("a node's container trades on a local data directory, and this laptop works on a bucket (QUANTLAB_MODE=cloud)",
-                        fix="start the node in local mode: without QUANTLAB_ENV_FILE, and with no QUANTLAB_MODE in .env")
+    if mirror.enabled(settings) and str(settings.data_origin).startswith("gs://") and settings.google_credentials is None:
+        raise NodeError("the node's container reads the data from the bucket, and this laptop has no Google credentials file to give it",
+                        fix="run: gcloud auth application-default login (or set GOOGLE_APPLICATION_CREDENTIALS to a key file), then start it again")
     d = folder(settings, name, broker=broker)
     d.mkdir(parents=True, exist_ok=True)
     docker.build()

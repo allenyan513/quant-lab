@@ -1,6 +1,7 @@
 """ql live nodes on the simulated broker (quantlab/live/node.py, quantlab/cli/live.py): a node keeps one trader, and the strategy in it, from tick
 to tick; a tick trades every day that is due and catches up after a gap; a node's state reads running, crashed, stopped or
 failed; the loop stops on its stop file, or when the strategy fails; an account is never fetched from or sent to the bucket."""
+import dataclasses
 import json
 import os
 import signal
@@ -190,6 +191,21 @@ def test_a_data_update_that_fails_is_said_and_the_node_goes_on(settings, monkeyp
     due = _behind(monkeypatch, settings, fails)
     why = node.follow(settings, said.append)
     assert words.format(due=due) in why and said[-1] == f"{why}; asked again in 30 minutes"
+
+
+def test_in_cloud_mode_a_node_only_follows_what_the_data_node_wrote(settings, monkeypatch):
+    """Allen 2026-12-21: the data node (the service that runs the daily pipeline) is the one writer of the master copy. A
+    live node on a laptop working on it never updates the data: behind, it says it is waiting."""
+    master = settings.data_root.parent / "master"
+    cloud = dataclasses.replace(settings, mode="cloud", data_origin=str(master))
+    due = _behind(monkeypatch, cloud, lambda *a, **k: pytest.fail("a live node wrote the master copy"))
+    asked, said = [], []
+    monkeypatch.setattr(mirror, "ensure_fresh", lambda s, force=False, log=None: asked.append(1))
+    why = node.follow(cloud, said.append)
+    assert f"waiting for the data node to write {due} to {master}" in why and asked == [1]
+    assert said == [f"{why}; said again in 30 minutes if it is still so"]
+    monkeypatch.setattr("quantlab.data.load.last_settled_session", lambda now=None: cal.prev_session(due))
+    assert node.follow(cloud, said.append) == "" and len(said) == 1          # the data node has written it: nothing to say
 
 
 def test_data_a_person_must_start_is_left_alone(settings, monkeypatch):

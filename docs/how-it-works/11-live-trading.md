@@ -39,7 +39,18 @@ A node needs each day's closing data to trade that day. Since 2026-12-21 it gets
 | Another node, or your own `ql data update`, is updating | Waits: one writer at a time (the data lock), the others find it done |
 | No data loaded, a first load stopped midway, the fake data | Left alone: `ql data update` asks you before those |
 
-Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them with `ql data review` stays optional. With a master copy in a bucket the node writes the master, as `ql data update` on that laptop does.
+Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them with `ql data review` stays optional.
+
+### With a data node, a live node only follows
+
+All of the above is a laptop with its own data (`QUANTLAB_MODE=local`, the default). On a laptop that works on a bucket (`QUANTLAB_MODE=cloud`, [Cloud deployment](9-cloud-deployment.md)) there is a **data node**: the service that runs the daily pipeline and is the one writer of the master copy. There a live node writes no data (since 2026-12-21; before, it updated the bucket itself when the service had not yet):
+
+| What happens | What the live node does |
+|---|---|
+| The data node has written the day | Sees the new version at its next wake-up, downloads the files it reads, trades the day |
+| The data node has not written it yet, or failed that day | Says in `node.log` that it is waiting for the data node, and trades nothing new until the day is there |
+
+Its container gets the laptop's mode and the laptop's Google credentials file, mounted read-only (`gcloud auth application-default login` leaves one; or `GOOGLE_APPLICATION_CREDENTIALS`), to download from the bucket. Without such a file `ql live start` says so and starts nothing. The file itself may allow writing: it is the node's code that never writes the bucket. A key that can only read is the safer file to give it.
 
 ## A node is a Docker container
 

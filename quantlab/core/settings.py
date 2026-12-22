@@ -16,6 +16,9 @@ All names start with QUANTLAB_.
     QUANTLAB_IB_ACCOUNT      your IBKR paper account (DU...), for `ql live` (quantlab/live/trade.py). Not set: ql live refuses
     QUANTLAB_IB_HOST         where IB Gateway is. Default 127.0.0.1 (this laptop). A node's container gets host.docker.internal, which is the
                              laptop seen from inside it (quantlab/live/docker.py). Not in .env.example: nobody sets it by hand
+    GOOGLE_APPLICATION_CREDENTIALS   Google's own name, read by its libraries: the credentials file that reaches the bucket (cloud mode).
+                             Read here only to find the file a node's container is given, read-only (quantlab/live/docker.py);
+                             not set: the file `gcloud auth application-default login` leaves (GCLOUD_FILE)
     QUANTLAB_DATA            data directory (local disk). Default <repo>/data; in the cloud /tmp/quantlab-data. Not in .env.example: nobody sets it on a laptop
     QUANTLAB_CODE_VERSION    code version. If not set (or the image default dev): in the cloud use K_REVISION, locally use git
     K_REVISION               set automatically by Cloud Run: the name of this revision (e.g. api-quant-lab-00003-abc). The console shows which image and commit it uses
@@ -44,6 +47,7 @@ REPO = Path(__file__).resolve().parents[2]
 LOCAL, CLOUD = "local", "cloud"         # QUANTLAB_MODE (module docstring)
 MODES = (LOCAL, CLOUD)
 FMP_RATE = 600                           # FMP calls per minute (the plan allows 750; leave headroom)
+GCLOUD_FILE = Path("~/.config/gcloud/application_default_credentials.json")      # where gcloud keeps this machine's Google credentials
 SERVICE_URL = "https://api-quant-lab-703253475033.us-east1.run.app"     # the production service (.claude/rules/deploy.md)
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,6 +63,7 @@ class Settings:
     read_token: str | None = None            # QUANTLAB_READ_TOKEN: can only read data (/files), cannot call other endpoints
     ib_account: str | None = None            # QUANTLAB_IB_ACCOUNT: the IBKR paper account ql live trades (DU...)
     ib_host: str = "127.0.0.1"               # QUANTLAB_IB_HOST: IB Gateway's machine; the laptop itself, also from a node's container
+    google_credentials: Path | None = None   # this machine's Google credentials file, if it has one (GOOGLE_APPLICATION_CREDENTIALS, else gcloud's)
     api_url: str = SERVICE_URL            # the service, for `ql admin job start`
     mode: str = LOCAL                     # QUANTLAB_MODE: LOCAL or CLOUD (module docstring)
 
@@ -153,8 +158,15 @@ def load(environ=None) -> Settings:
         read_token=get("QUANTLAB_READ_TOKEN"),
         ib_account=(get("QUANTLAB_IB_ACCOUNT") or "").strip() or None,
         ib_host=(get("QUANTLAB_IB_HOST") or "127.0.0.1").strip(),
+        google_credentials=_google_credentials(get("GOOGLE_APPLICATION_CREDENTIALS"), look=environ is None),
         mode=(get("QUANTLAB_MODE") or LOCAL).strip().lower(),
     )
+
+
+def _google_credentials(named: str | None, look: bool) -> Path | None:
+    """The Google credentials file: the one named, else (look: not in tests) the one gcloud left. None when there is no such file."""
+    path = Path(named).expanduser() if named else GCLOUD_FILE.expanduser() if look else None
+    return path if path is not None and path.is_file() else None
 
 
 def _code_version(env) -> str:
