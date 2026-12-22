@@ -55,6 +55,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["quantlab*"]
 
+[tool.setuptools.package-data]
+quantlab = ["live/assets/*.css", "live/assets/fonts/*.woff2"]     # the pages a live node serves (live/page.py)
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"

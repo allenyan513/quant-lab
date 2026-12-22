@@ -218,6 +218,20 @@ curl http://127.0.0.1:8701/account       # cash, equity, positions
 - **One port per node.** The first free one from 8701, kept in `node.json` and used again at the next start. If another program has it, the node takes the next; if none can be had it trades on without an API and says so in its log.
 - **Only while the node runs.** A stopped node answers nothing; its files are still there.
 
+## Look at a node: its page
+
+Open the node's address in a browser (`http://127.0.0.1:8701/`; `ql live list` shows each node's port) and the node shows itself (since 2026-12-22; `quantlab/live/page.py` draws it, `quantlab/live/view.py` reads the files):
+
+- a strip of every node on this laptop, to move from one to another;
+- the node's state, and when it is not simply running, why and what to do (waiting for the data node, the strategy failed, stopped, the last tick did not finish);
+- equity, return, SPY over the same days, cash, positions and fees; equity against SPY as a curve;
+- the positions, the orders waiting for the next open (on IBKR: when each was sent and what IBKR said), the fills, the days and the log;
+- what happens next, the node's facts (container, port, data version, code) and its segments.
+
+`/nodes` is every node in one table. Each node's container has the whole `data/live/` folder, so every running node serves the same table, and shows a stopped node's page from its files (`/nodes/<name>/<broker>`).
+
+The pages are read-only like the API, reload themselves every minute, and fetch nothing from the internet (the stylesheet and fonts are in `quantlab/live/assets/`). An IBKR account number is shown masked.
+
 ## The report
 
 A live account and a backtest are the same engine and the same statistics, so an account's `report.html` is the same page as a backtest's (`quantlab/engine/report.py`): the headline numbers, equity against SPY, drawdown, the statistics table, the positions now and the last fills. On top comes the list of segments. A node rewrites it after every tick, in `data/live/<name>/<broker>/report.html`; it opens in any browser with nothing running.
@@ -236,6 +250,7 @@ It runs the strategy from that day up to the next open, on simulated money, and 
 |---|---|
 | `quantlab/live/node.py` | The node: the loop that holds the trader, its ticks, the state file, the log |
 | `quantlab/live/api.py`, `tests/engine/test_node_api.py` | The node's read-only HTTP API |
+| `quantlab/live/page.py`, `quantlab/live/view.py`, `quantlab/live/assets/` | The pages a node serves beside its API, what they read, and their stylesheet and fonts |
 | `quantlab/live/paper.py` | `Trader`: the strategy's session, accounts, segments, the files (the commands: `quantlab/cli/live.py`) |
 | `quantlab/engine/api.py`, `quantlab/engine/paper.py` | The engine side: `LiveSession` (a strategy moved a day at a time), `PaperBroker` (starts from an inherited account, keeps each day's positions) and the account's state |
 | `quantlab/engine/report.py` | The account's `report.html` (`write_paper`) |
