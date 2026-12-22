@@ -35,7 +35,9 @@ def test_start_builds_the_image_and_runs_one_container_per_node(settings, no_doc
     assert run[run.index("--name") + 1] == "ql-daily-sim" and run[run.index("--restart") + 1] == "unless-stopped"
     assert run[run.index("-p") + 1] == f"127.0.0.1:{port}:{port}"                         # the API: this laptop only
     mounts = [run[i + 1] for i, a in enumerate(run) if a == "-v"]
-    assert f"{settings.data_root.resolve()}:/data" in mounts
+    data = settings.data_root.resolve()
+    assert f"{data}:/data:ro" in mounts and f"{data}/live/daily/sim:/data/live/daily/sim" in mounts     # it can write its account, never the data
+    assert f"{data}:/data" not in mounts and (data / "live/daily/sim").is_dir()
     assert f"{registry.STRATEGIES.resolve()}:/app/strategies:ro" in mounts                # your code: read, never changed
     assert "QUANTLAB_IB_HOST=host.docker.internal" in run and "QUANTLAB_CODE_VERSION=abc1234" in run
     assert run[run.index(docker.IMAGE) + 1:run.index(docker.IMAGE) + 3] == (
@@ -132,6 +134,7 @@ def test_on_a_laptop_working_on_a_bucket_the_container_gets_the_mode_and_the_cre
     node.spawn(cloud, "daily", 300)
     [run] = said(no_docker, "run")
     assert "QUANTLAB_MODE=cloud" in run and "QUANTLAB_DATA_ORIGIN=gs://some-bucket" in run
+    assert f"{(tmp_path / 'data').resolve()}:/data" in run                     # its data directory is the copy it downloads into
     assert f"{key.resolve()}:{docker.GOOGLE}:ro" in run and f"GOOGLE_APPLICATION_CREDENTIALS={docker.GOOGLE}" in run
 
 

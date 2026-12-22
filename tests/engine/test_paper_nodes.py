@@ -14,13 +14,12 @@ from datetime import UTC, date, datetime
 import pytest
 
 from quantlab.cli import main
-from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
 from quantlab.core.settings import Settings
 from quantlab.data import calendar as cal
 from quantlab.data import mirror
 from quantlab.data.store import Store, updated_through
 from quantlab.engine import registry
-from quantlab.live import node, paper
+from quantlab.live import data_node, node, paper
 
 CODE = """from quantlab.strategy import *
 
@@ -167,30 +166,17 @@ def _behind(monkeypatch, settings, catch_up, state="catch_up"):
     return due
 
 
-def test_the_node_updates_the_data_when_it_is_behind(settings, monkeypatch):
-    """Nobody runs `ql data update` every evening for a node (2026-12-21): it does what that command does, and only when
-    the data is behind the last close."""
-    calls, said = [], []
-    due = _behind(monkeypatch, settings, lambda s, day, log: calls.append(day) or log("12 calls to the data source"))
-    assert node.follow(settings, said.append) == "" and calls == [due]
-    assert said == [f"the data ends {cal.prev_session(due)}: updating it to {due}", "  12 calls to the data source"]
-    monkeypatch.setattr("quantlab.data.load.last_settled_session", lambda now=None: cal.prev_session(due))
-    assert node.follow(settings, said.append) == "" and calls == [due]          # up to date: the source is not asked
-
-
-@pytest.mark.parametrize(("error", "words"), [
-    (DataNotReady("SPY missing"), "the data source doesn't have {due}'s close yet (SPY missing)"),
-    (DataCheckFailed([]), "a data check failed, so {due} was not written"),
-    (QuantLabError("Another QuantLab job is writing data/", fix="wait for it"), "Another QuantLab job is writing data/ (wait for it)"),
-    (OSError("no route to host"), "the data was not updated to {due}: OSError: no route to host"),
-])
-def test_a_data_update_that_fails_is_said_and_the_node_goes_on(settings, monkeypatch, error, words):
-    def fails(s, day, log):
-        raise error
+def test_a_live_node_never_updates_the_data_it_waits_for_the_data_node(settings, monkeypatch):
+    """Allen 2026-12-22: one container writes the data (the data node), the live nodes only read it."""
     said = []
-    due = _behind(monkeypatch, settings, fails)
+    due = _behind(monkeypatch, settings, lambda *a, **k: pytest.fail("a live node wrote data"))
     why = node.follow(settings, said.append)
-    assert words.format(due=due) in why and said[-1] == f"{why}; asked again in 30 minutes"
+    assert f"waiting for the data node to write {due}, and it is not running: uv run ql data node start" in why
+    assert said == [f"{why}; said again in 30 minutes if it is still so"]
+    monkeypatch.setattr(data_node, "status", lambda s: data_node.RUNNING)
+    assert node.follow(settings, said.append).endswith(f"waiting for the data node to write {due}")
+    monkeypatch.setattr(data_node, "due", lambda: cal.prev_session(due))
+    assert node.follow(settings, said.append) == "" and len(said) == 2                  # it is there: nothing to say
 
 
 def test_in_cloud_mode_a_node_only_follows_what_the_data_node_wrote(settings, monkeypatch):
@@ -208,14 +194,15 @@ def test_in_cloud_mode_a_node_only_follows_what_the_data_node_wrote(settings, mo
     assert node.follow(cloud, said.append) == "" and len(said) == 1          # the data node has written it: nothing to say
 
 
-def test_data_a_person_must_start_is_left_alone(settings, monkeypatch):
-    """The fake data (every test's), a first load stopped midway, no data: `ql data update` asks before those; a node doesn't."""
-    for state in ("fake", "resume", "first"):
-        _behind(monkeypatch, settings, lambda *a, **k: pytest.fail("the node updated data nobody loaded"), state=state)
-        assert node.follow(settings, lambda message: None) == ""
+def test_the_fake_data_is_not_waited_for_and_no_data_is(settings, monkeypatch, tmp_path):
+    _behind(monkeypatch, settings, None, state="fake")
+    assert node.follow(settings, lambda message: None) == ""
+    _behind(monkeypatch, settings, None, state="first")
+    empty = dataclasses.replace(settings, data_root=tmp_path / "empty")
+    assert "the data ends (nothing yet): waiting for the data node" in node.follow(empty, lambda message: None)
 
 
-def test_the_loop_asks_the_source_again_only_after_a_while(settings, monkeypatch):
+def test_the_loop_says_it_waits_only_every_while(settings, monkeypatch):
     asked = []
     monkeypatch.setattr(node, "follow", lambda s, say: asked.append(1) or "the data source doesn't have the close yet")
     monkeypatch.setattr(node, "tick", lambda s, name, trader: {"state": "skipped", "detail": "nothing new", "latest": None})

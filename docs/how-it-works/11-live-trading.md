@@ -29,23 +29,47 @@ To see a node work without waiting weeks for a trade, start `strategies/live_tes
 
 A node is one long-lived process that **keeps the strategy in memory**, the way QuantConnect keeps a live algorithm (since 2026-12-20; before that every tick replayed the strategy from its segment's first day in a child process). Between two days it holds the strategy and the account and lets go of the data it read, about 350 MB in all. The node's files sit next to the account in `data/live/<name>/<broker>/`: `node.json` (its process, heartbeat, last tick, why it failed), `node.log`, `report.html`. The code: `quantlab/live/node.py`.
 
-## The node keeps the data up to date
+## The data node writes the data, live nodes only read it
 
-A node needs each day's closing data to trade that day. Since 2026-12-21 it gets it itself: at every wake-up it looks whether the data ends before the last close, and if so does what `ql data update` does (`follow()` in `quantlab/live/node.py`, over `catch_up()` in `quantlab/jobs/setup.py`), then trades the day it brought. Half an hour after the close is the earliest the data source is asked.
+A node needs each day's closing data to trade that day. One container writes it, the **data node** (`ql-data`, `quantlab/live/data_node.py`), and every live node only reads (since 2026-12-22; for one day before that, each live node updated the data itself). `ql live start` starts the data node too when it is not running, and `ql data node start` starts it alone.
 
-| What happens | What the node does |
+```mermaid
+flowchart LR
+    F["data source<br/>(FMP, your key)"] --> D["data node: ql-data<br/>the first load, then every trading day's<br/>update, checks and features"]
+    D -->|writes| S[("data/")]
+    S -->|"read only"| A["live node: ql-rsi_dip-sim"]
+    S -->|"read only"| B["live node: ql-rsi_dip-ibkr"]
+    A -->|writes| AA["data/live/rsi_dip/sim/"]
+    B -->|writes| BB["data/live/rsi_dip/ibkr/"]
+```
+
+The data node does what `ql data update` does (`quantlab/jobs/setup.py`), with nobody running it:
+
+| What happens | What the data node does |
 |---|---|
-| The data is at the last close | Nothing: the source is not asked |
-| The source doesn't have the close yet | Says so in `node.log`, asks again 30 minutes later |
-| A data check failed, the network is down, the key is missing | The same: said, asked again in 30 minutes; the node goes on with the data it has |
-| Another node, or your own `ql data update`, is updating | Waits: one writer at a time (the data lock), the others find it done |
-| No data loaded, a first load stopped midway, the fake data | Left alone: `ql data update` asks you before those |
+| `ql data node start` with no data yet | Shows what the first load costs, asks, then loads in the background (`--years`, default 5). `ql data node logs` shows how far it is |
+| A first load was stopped (the laptop restarted, `ql data node stop`) | Goes on where it stopped at its next start |
+| A trading day, from 18:30 New York | Updates to that day's close, runs the checks, builds the features. Looked at every 10 minutes |
+| The source doesn't have the close yet, a check failed, the network is down | Says so in its log (`data/node/node.log`) and tries again 30 minutes later |
+| You run `ql data update` yourself | Fine: one writer at a time (the data lock), the other finds it done |
+| The fake data | Left alone |
+
+The closes are at the source from 16:30. The data node waits until 18:30 because the owner's cloud pipeline starts at 17:00 with the same FMP key, and the two at once would pass the key's limit (`UPDATE_AT` in `quantlab/live/data_node.py`).
+
+| Command | What it does |
+|---|---|
+| `ql data node start [--years N] [--yes]` | Start it (`--years`, `--yes`: for the first load only) |
+| `ql data node status` | Whether it runs, what it is doing, the day the data is at. `ql live list` says the same in a line |
+| `ql data node logs [-n 30]` | Its log |
+| `ql data node stop` | Stop it and remove its container. The data stays; live nodes trade nothing new until it runs again |
+
+A live node looks at the data at every wake-up (`follow()` in `quantlab/live/node.py`). When the data is behind it says in `node.log` that it is waiting for the data node (and when the data node is not running, how to start it), shows `waiting for data` on its page, and trades nothing new until the day is there. It cannot write the data even by mistake: its container sees the data directory read-only.
 
 Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them with `ql data review` stays optional.
 
-### With a data node, a live node only follows
+### In cloud mode the data node is the cloud service
 
-All of the above is a laptop with its own data (`QUANTLAB_MODE=local`, the default). On a laptop that works on a bucket (`QUANTLAB_MODE=cloud`, [Cloud deployment](9-cloud-deployment.md)) there is a **data node**: the service that runs the daily pipeline and is the one writer of the master copy. There a live node writes no data (since 2026-12-21; before, it updated the bucket itself when the service had not yet):
+All of the above is a laptop with its own data (`QUANTLAB_MODE=local`, the default). On a laptop that works on a bucket (`QUANTLAB_MODE=cloud`, [Cloud deployment](9-cloud-deployment.md)) the data node is the service that runs the daily pipeline, the one writer of the master copy; no `ql-data` container is started, and `ql data node start` is refused. A live node follows the bucket:
 
 | What happens | What the live node does |
 |---|---|
@@ -62,7 +86,7 @@ Since 2026-12-21 every node runs in its own Docker container, the way QuantConne
 flowchart LR
     S["ql live start rsi_dip"] --> B["docker build<br/>image quantlab-node<br/>(QuantLab's code and dependencies)"]
     B --> R["docker run<br/>container ql-rsi_dip-sim"]
-    R --> M["sees: data/ (read and write),<br/>strategies/ and .env (read only)"]
+    R --> M["sees: data/, strategies/ and .env (read only),<br/>data/live/rsi_dip/sim/ (read and write)"]
     R --> P["its API on 127.0.0.1:8701"]
     R -.->|"--broker ibkr"| G["IB Gateway on the laptop"]
 ```
@@ -71,12 +95,13 @@ flowchart LR
 |---|---|
 | The image | `quantlab-node`, built from `Dockerfile.node` at every start. Docker reuses what did not change, so it takes a second; the first build downloads the dependencies and takes minutes |
 | The container | `ql-<name>-<broker>`, one per node. `docker ps` shows them; `ql live stop` removes it |
-| Your files | The data directory, `strategies/` and `.env` are **mounted**, not copied: the node trades the code and the data on your laptop, and writes its account into `data/live/` as before. `strategies/` and `.env` are read-only to it |
+| Your files | The data directory, `strategies/` and `.env` are **mounted**, not copied, and read-only: the node trades the code and the data on your laptop. The one folder it can write is its own, `data/live/<name>/<broker>/`, where its account is. (In cloud mode the data directory is the copy it downloads into, so there it is writable) |
+| The data node | `ql-data`, from the same image, with the data directory writable: the only container that is |
 | QuantLab's own code | Copied into the image when it is built: after updating QuantLab, stop and start the node |
 
 ### The nodes come back after a restart
 
-Docker starts a node's container again by itself (`--restart unless-stopped`), so nothing else is needed (until 2026-12-21 this was `ql autostart`, a launchd agent, which is gone):
+Docker starts a node's container again by itself (`--restart unless-stopped`), and the data node's the same way, so nothing else is needed (until 2026-12-21 this was `ql autostart`, a launchd agent, which is gone):
 
 | What happens | What follows |
 |---|---|

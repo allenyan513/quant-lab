@@ -5,10 +5,12 @@ node runs: `ql live start` builds the image and starts one container per node, `
                 (Docker reuses what did not change, so it takes a second unless the code or the dependencies changed)
     container   ql-<name>-<broker>, one per node. Docker starts it again when it dies and when Docker itself starts
                 (--restart unless-stopped): that is what brings the nodes back after the laptop restarts
-    mounts      the data directory at /data (the node writes its account there, and updates the data), strategies/ and .env
-                read-only. Nothing of yours is copied into the image
+    mounts      the data directory at /data read-only, but for the node's own folder in it, where it writes its account;
+                strategies/ and .env read-only. Nothing of yours is copied into the image
+    data node   ql-data, from the same image: the one container that may write the data (data_node.py; 2026-12-22)
     cloud mode  the container runs in the laptop's mode (QUANTLAB_MODE, QUANTLAB_DATA_ORIGIN). On a laptop working on a
-                bucket it gets the laptop's Google credentials file, read-only, to download the data the data node wrote;
+                bucket it gets the laptop's Google credentials file, read-only, to download the data the data node wrote (into
+                the data directory, which is that copy: there it is mounted writable);
                 a live node writes nothing to the bucket (node.follow)
     port        the node's API (api.py), published on 127.0.0.1 only, the same number inside and outside
     IB Gateway  on the laptop, reached from the container as host.docker.internal (QUANTLAB_IB_HOST)
@@ -32,6 +34,8 @@ from quantlab.engine import registry
 from . import paper
 
 IMAGE = "quantlab-node"
+DATA_NODE = "ql-data"                   # the data node's container (data_node.py)
+STOP_SECONDS = 60                       # how long the data node gets to drop what it is writing before Docker kills it
 FILE = "Dockerfile.node"
 GATEWAY = "host.docker.internal"        # the laptop, seen from a container
 GOOGLE = "/app/google-credentials.json"  # where a container finds the laptop's Google credentials file (cloud mode)
@@ -88,12 +92,14 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
     c = container(name, broker)
     remove(name, broker)
     log = f"/data/{paper.home(name, broker)}/node.log"
-    env = settings_mod.BASE_FILE if settings.env_file is not None else None      # .env, when this run read it
+    data, own = Path(settings.data_root).resolve(), paper.home(name, broker)
+    (data / own).mkdir(parents=True, exist_ok=True)         # Docker can't make it inside a read-only mount
+    mounts = ["-v", f"{data}:/data"] if settings.cloud else ["-v", f"{data}:/data:ro", "-v", f"{data / own}:/data/{own}"]
     args = ["run", "-d", "--name", c, "--restart", "unless-stopped", "--label", "quantlab.node=1",
             "-p", f"127.0.0.1:{port}:{port}",
-            "-v", f"{Path(settings.data_root).resolve()}:/data",
+            *mounts,
             "-v", f"{Path(registry.STRATEGIES).resolve()}:/app/strategies:ro",
-            *(["-v", f"{env.resolve()}:/app/.env:ro"] if env is not None and env.is_file() else []),
+            *_env_file(settings),
             "--add-host", f"{GATEWAY}:host-gateway",
             "-e", f"QUANTLAB_IB_HOST={GATEWAY}", "-e", f"QUANTLAB_CODE_VERSION={settings.code_version}",
             *_mode(settings),
@@ -103,6 +109,33 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
             name, "--every", str(every), "--broker", broker, "--port", str(port), "--host", "0.0.0.0", "--hold"]
     _must(f"starting the container {c}", *args, timeout=120)
     return c
+
+
+def run_data_node(settings, years: float | None) -> str:
+    """Start the data node's container (none may be there): the only one that gets the data directory writable."""
+    _must(f"starting the container {DATA_NODE}",
+          "run", "-d", "--name", DATA_NODE, "--restart", "unless-stopped", "--label", "quantlab.node=1",
+          "-v", f"{Path(settings.data_root).resolve()}:/data", *_env_file(settings),
+          "-e", f"QUANTLAB_CODE_VERSION={settings.code_version}", *_as_me(),
+          "--entrypoint", "sh", IMAGE,
+          "-c", 'exec python -m quantlab.live.data_node run "$@" >> /data/node/node.log 2>&1', "node",
+          *(["--years", f"{years:g}"] if years else []), timeout=120)
+    return DATA_NODE
+
+
+def stop_data_node() -> bool:
+    """End the data node (it is told first, so it lets go of the data lock) and remove its container. False: there was none."""
+    if _state(DATA_NODE) is None:
+        return False
+    _must(f"stopping the container {DATA_NODE}", "stop", "-t", str(STOP_SECONDS), DATA_NODE, timeout=STOP_SECONDS + 60)
+    _must(f"removing the container {DATA_NODE}", "rm", "-f", DATA_NODE, timeout=120)
+    return True
+
+
+def _env_file(settings) -> list[str]:
+    """.env, when this run read it, mounted read-only."""
+    env = settings_mod.BASE_FILE if settings.env_file is not None else None
+    return ["-v", f"{env.resolve()}:/app/.env:ro"] if env is not None and env.is_file() else []
 
 
 def _mode(settings) -> list[str]:
@@ -125,7 +158,11 @@ def _as_me() -> list[str]:
 
 def state(name: str, broker: str) -> str | None:
     """Docker's word for the node's container ("running", "restarting", "exited", ...); None when there is none."""
-    done = _docker("inspect", "-f", "{{.State.Status}}", container(name, broker))
+    return _state(container(name, broker))
+
+
+def _state(container: str) -> str | None:
+    done = _docker("inspect", "-f", "{{.State.Status}}", container)
     if done.returncode == 0:
         return done.stdout.strip() or None
     if _down((done.stderr or done.stdout).strip()):

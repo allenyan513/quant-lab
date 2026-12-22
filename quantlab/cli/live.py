@@ -7,6 +7,8 @@
                                              sim   (the default) simulated money: the orders fill at the next open's price
                                              ibkr  your IBKR paper account (DU...) through IB Gateway: the node sends each
                                                    open's orders itself, as market-on-open orders. Nobody is asked
+                                         A live node only reads the data: the data node (ql data node) is started too when it
+                                         is not running
     ql live list                         every node: its broker, running or not, its account, its API's port, the next open's orders
     ql live logs <name> [-n 30]          the node's log
     ql live stop <name>                  stop the node (a tick that is running finishes first); the account stays, and orders
@@ -33,7 +35,7 @@ from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data.store import Store
 from quantlab.engine import registry
-from quantlab.live import docker, ibkr, node, paper, trade
+from quantlab.live import data_node, docker, ibkr, node, paper, trade
 from quantlab.live.paper import SIM
 from quantlab.live.trade import IBKR
 
@@ -103,6 +105,9 @@ def _start(args, settings) -> int:
         on = f"{real.account} (net liq ${real.net_liq:,.0f}); it sends each open's orders to IBKR itself"
     if not docker.has_image():
         print("Building the node's Docker image (only the first time takes minutes: it downloads QuantLab's dependencies) ...")
+    if data_node.ensure(settings):
+        console.status(True, "Data node started: it keeps the data up to date, live nodes only read it",
+                       "uv run ql data node status")
     print(f"Starting the {name} node on {on}, and trading up to today's data (the first time: opening the account and "
           "placing the first orders) ...")
     d = node.folder(settings, name, broker)
@@ -168,6 +173,8 @@ def _list(args, settings) -> int:
                      _next_open(settings, name, broker)])
     console.table([("NAME", "<"), ("BROKER", "<"), ("NODE", "<"), ("SINCE", "<"), ("LAST DAY", "<"), ("EQUITY", ">"), ("RETURN", ">"),
                    ("SPY", ">"), ("LAST TICK", "<"), ("API", "<"), ("NEXT OPEN", "<")], rows)
+    if not settings.cloud:
+        console.fields([("Data node", data_node.status(settings), f"(data up to {data_node.read_state(settings).get('through') or '-'})")])
     console.steps([("A node's log:", "uv run ql live logs <name>"), ("Its report:", "data/live/<name>/<broker>/report.html"),
                    ("Ask a running node:", "curl http://127.0.0.1<API>/status  (also /account, /orders, /docs)")])
     return 0

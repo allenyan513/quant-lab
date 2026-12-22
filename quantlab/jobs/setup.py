@@ -277,6 +277,16 @@ def catch_up(settings: Settings, day: date | None = None, *, source: Provider | 
     return report
 
 
+def behind(settings: Settings, day: date) -> bool:
+    """Whether catch_up(day) has something to do: the data ends before day, or its features were not built (a run stopped
+    between the two)."""
+    through = updated_through(Store(settings.data_root))
+    if through is None or through < day:
+        return True
+    have = _features_through(settings.data_root)
+    return have is None or have < cal.next_session(through)
+
+
 def _features_through(root) -> date | None:
     store = Store(root)
     if not store.has("features"):
