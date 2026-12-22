@@ -4,6 +4,7 @@
 # Local copy of the data store, run outputs
 /data/
 /data-dev/
+/data-cloud/
 /runs/
 
 # Catch-all: data files never go in git, wherever they are. Samples for tests use JSON, not these formats

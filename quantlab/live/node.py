@@ -8,13 +8,11 @@ also sends the orders). One strategy can have a node on each. Before 2026-12-21 
 
 A node is a long-lived process that **keeps the strategy in memory** (2026-12-20; a Trader, which holds an
 engine/api.LiveSession), as QuantConnect keeps a live algorithm. It sleeps, and every `every` seconds it wakes, writes a
-heartbeat, brings the data up to date (2026-12-21), and runs one **tick**:
+heartbeat, looks whether the data is where it should be, and runs one **tick**:
 
-    follow(): when the data is behind the last close, what `ql data update` does (nobody has to run it every evening);
-              a source that doesn't have the close yet, a failed check or another job writing the data is said in the log
-              and tried again DATA_RETRY seconds later, and the tick goes on with the data there is.
-              In cloud mode the node writes no data: the **data node** does (the service that runs the daily pipeline and
-              updates the master copy; Allen 2026-12-21), and a live node only follows what it wrote
+    follow(): a live node writes no data, the **data node** does (data_node.py, a container beside this one; in cloud mode the owner's
+              service). When the data is behind, the node says it is waiting, and the tick goes on with the data there is.
+              Between 2026-12-21 and 2026-12-22 every live node updated the data itself
     the data copy follows the master's newest version (mirror.ensure_fresh)
     T = the last day with data
     trader.tick(store, strategy, T): the strategy moves forward one day for every day the data has and the account has not
@@ -69,13 +67,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from quantlab.core import settings as settings_mod
-from quantlab.core.errors import DataCheckFailed, DataNotReady, QuantLabError
+from quantlab.core.errors import QuantLabError
 from quantlab.data import calendar as cal
 from quantlab.data import mirror
 from quantlab.data.store import Store, updated_through
 from quantlab.engine import registry, report, strategy_config
 
-from . import docker, paper, trade
+from . import data_node, docker, paper, trade
 from .ibkr import LiveError
 from .paper import SIM
 from .trade import IBKR
@@ -89,7 +87,7 @@ STALE_BEATS = 3             # a heartbeat older than max(every, BEAT) * 3 (+ a t
 TICK_TIMEOUT = 3600         # a tick may run this long with no heartbeat (the first one warms up, and may train) before the node counts as gone
 FIRST_WAIT = 1800           # ql live start waits this long for the node's first tick before it returns anyway
 FIRST_PORT, PORTS = 8701, 200   # a node's API port: the first free one from 8701 (api.py)
-DATA_RETRY = 1800           # after a data update that did not get the close: seconds before the node asks the source again
+DATA_RETRY = 1800           # while the data is behind: seconds before the node looks and says so again
 RUNNING, CRASHED, STOPPED, FAILED, NEVER = "running", "crashed", "stopped", "failed", "never started"
 INSIDE = 1                  # the pid a node has in its container; means nothing on the laptop
 _TERM = threading.Event()   # the process was asked to end (docker stop, Docker shutting down): the loop ends after its tick
@@ -210,42 +208,31 @@ def free_port(settings, name: str, broker: str = SIM) -> int:
 # -- One tick --
 
 def follow(settings, say) -> str:
-    """Bring the data up to the last close when it is behind: what `ql data update` does once the data is loaded
-    (jobs/setup.py catch_up, under the same lock, so of several nodes one updates and the others find it done).
-    -> "" when the data is there, else why it is not yet (also said in the log). Never raises: a node goes on with the data
-    it has. Data that a person must start (nothing loaded, a first load stopped midway, the fake data) is left alone.
-    In cloud mode nothing is updated here: the data node writes the master copy, and this only says when it is behind
-    (every tick follows the master by itself, so the day is traded as soon as the data node has written it)."""
+    """See whether the data is at the day it should be. -> "" when it is, else why not (also said in the log). A live node
+    never writes data (Allen 2026-12-22): the data node does (data_node.py; in cloud mode the owner's service, whose master copy this
+    follows). Every tick reads the newest version, so a day is traded as soon as the data node has written it. Never raises: a
+    node goes on with the data it has. Data nobody keeps up to date (the fake data) is not waited for."""
     from quantlab.data.load import last_settled_session  # lazy: loads pandas
     from quantlab.jobs import setup  # lazy: loads pandas
-    due = last_settled_session()
     try:
         if mirror.enabled(settings):
+            due = last_settled_session()
             mirror.ensure_fresh(settings, log=say)
-            have = updated_through(Store(settings.data_root))
-            if have is not None and have >= due:
+            who = f"the data node to write {due} to {settings.data_origin}"
+        else:
+            due = data_node.due()
+            if setup.state(settings) == "fake":
                 return ""
-            why = (f"the data ends {have or '(nothing yet)'}: waiting for the data node to write {due} to {settings.data_origin} "
-                   f"(a live node only reads it)")
-            say(f"{why}; said again in {DATA_RETRY // 60} minutes if it is still so")
-            return why
-        if setup.state(settings) != "catch_up":
+            who = f"the data node to write {due}"
+            if data_node.status(settings) != data_node.RUNNING:
+                who += ", and it is not running: uv run ql data node start"
+        have = updated_through(Store(settings.data_root)) if (Path(settings.data_root) / "CURRENT").exists() else None
+        if have is not None and have >= due:
             return ""
-        have = updated_through(Store(settings.data_root))
-        if have is None or have >= due:
-            return ""
-        say(f"the data ends {have}: updating it to {due}")
-        setup.catch_up(settings, due, log=lambda message: say(f"  {message}"))
-        return ""
-    except DataNotReady as e:
-        why = f"the data source doesn't have {due}'s close yet ({e})"
-    except DataCheckFailed as e:
-        why = f"a data check failed, so {due} was not written ({e}): uv run ql data review, then uv run ql data update"
-    except QuantLabError as e:                    # another job holds the lock, no key, the source refused
-        why = f"the data was not updated to {due}: {e}" + (f" ({e.fix})" if e.fix else "")
-    except Exception as e:  # noqa: BLE001 -- the network, the disk: said, and tried again
-        why = f"the data was not updated to {due}: {type(e).__name__}: {e}"
-    say(f"{why}; asked again in {DATA_RETRY // 60} minutes")
+        why = f"the data ends {have or '(nothing yet)'}: waiting for {who}"
+    except Exception as e:  # noqa: BLE001 -- the bucket, the disk: said, and looked at again
+        why = f"could not look at the data: {type(e).__name__}: {e}"
+    say(f"{why}; said again in {DATA_RETRY // 60} minutes if it is still so")
     return why
 
 
@@ -261,7 +248,7 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
     store = Store(settings.data_root)
     last = updated_through(store)
     if last is None:
-        return {"state": "waiting", "detail": "no data yet: uv run ql data update", "latest": None}
+        return {"state": "waiting", "detail": "no data yet: uv run ql data node start", "latest": None}
     config = strategy_config.load(d)
     strategy = paper.PaperStrategy(name, d, registry.code_fingerprint(d) or "", dict(config.parameters))
     state, detail = trader.tick(store, strategy, last)
@@ -280,7 +267,7 @@ def tick(settings, name: str, trader: paper.Trader) -> dict:
 
 def run(settings, name: str, every: int = EVERY, sleep=time.sleep, clock=time.time, broker: str = SIM,
         port: int | None = None, host: str = "127.0.0.1", hold: bool = False) -> None:
-    """The node's loop, until a stop file appears or the strategy fails: bring the data up to date (follow), tick, then sleep
+    """The node's loop, until a stop file appears or the strategy fails: look at the data (follow), tick, then sleep
     `every` seconds, looking for the stop file every second and writing a heartbeat every BEAT seconds. The trader (and the strategy in it) lives as long as
     the loop. Any other failed tick is logged and tried again at the next wake-up.
     broker="ibkr": the trader is trade.Trader (the account is IBKR's, and each day's orders are sent to it).

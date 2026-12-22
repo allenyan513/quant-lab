@@ -74,7 +74,7 @@ Other options:
 | `uv run ql data update --symbols AAPL,MSFT` | Just these (plus the benchmark ETFs): a few minutes, to see that your key and plan work |
 | `uv run ql admin data fake data` | No FMP at all: 80 made-up companies from 2019 to 2024, with the same tables and columns as the real thing. Move it away (`mv data data-fake`) before the real load |
 
-After the first load, run the same command once a day after the close: it brings the data to the latest close and builds the new days' features. A live node does this by itself ([Live trading](../how-it-works/11-live-trading.md#the-node-keeps-the-data-up-to-date)).
+After the first load, run the same command once a day after the close: it brings the data to the latest close and builds the new days' features. Or let the data node do it: `uv run ql data node start` leaves a Docker container that updates the data every trading day, and `ql live start` starts it too ([Live trading](../how-it-works/11-live-trading.md#the-data-node-writes-the-data-live-nodes-only-read-it)).
 
 What you now have:
 

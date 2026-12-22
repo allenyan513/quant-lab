@@ -1,9 +1,13 @@
-"""ql data (update, review, pull, info, versions) and ql admin data (checks, blocked, cleanup, fake data).
+"""ql data (update, node, review, pull, info, versions) and ql admin data (checks, blocked, cleanup, fake data).
 
     ql data update [--years N] [--symbols A,B] [--source fmp] [--yes]
                                       the first time: fill data/ from FMP with your key (estimate, then hours; rerun to
                                       continue); afterwards: bring it up to the latest close and build the new features
                                       (quantlab/jobs/setup.py)
+    ql data node start [--years N] [--yes]
+                                      the same work in a Docker container that nobody has to run: the first load, then every
+                                      trading day's update (quantlab/live/data_node.py). ql live start starts it too
+    ql data node status | logs [-n 30] | stop
     ql data pull [REMOTE] [--version V] [--tables ...] [--raw ...]
                                       pull a version of the remote to local; without REMOTE use the configured master
     ql data info                      the data on this laptop: version, the day it is updated to, each table, your own tables
@@ -42,6 +46,7 @@ from quantlab.data import mirror, providers, sync
 from quantlab.data.store import Store
 from quantlab.engine import registry
 from quantlab.jobs.schedule import describe_release, release_plan
+from quantlab.live import data_node
 
 
 def register(user, admin) -> None:
@@ -65,6 +70,19 @@ def register(user, admin) -> None:
     up.add_argument("--fresh", action="store_true", help="Ask the source everything again, instead of reusing what an "
                     "earlier try at the same day already fetched (when the source has fixed something since)")
     up.set_defaults(func=_update)
+    nd = user_data.add_parser("node", help="The data node: a Docker container that keeps the data up to date by itself; live nodes "
+                                            "only read what it writes").add_subparsers(dest="node_command", required=True,
+                                                                                       metavar="<start|status|logs|stop>")
+    ns = nd.add_parser("start", help="Start it: with no data yet it runs the first load (it asks first), then updates every trading day")
+    ns.add_argument("--years", type=float, help="First time only: how many years of history (default 5)")
+    ns.add_argument("--yes", action="store_true", help="First time only: start without asking")
+    ns.set_defaults(func=_node_start)
+    nd.add_parser("status", help="Whether it runs, what it is doing, the day the data is at").set_defaults(func=_node_status)
+    nl = nd.add_parser("logs", help="The last lines of its log")
+    nl.add_argument("-n", type=int, default=30, help="how many lines (default 30)")
+    nl.set_defaults(func=_node_logs)
+    nd.add_parser("stop", help="Stop it and remove its container; the data stays, a first load goes on at the next start"
+                  ).set_defaults(func=_node_stop)
     pl = user_data.add_parser("pull", help="Pull a version of a master copy (QUANTLAB_DATA_ORIGIN) to local")
     pl.add_argument("remote", nargs="?", help="gs://<bucket>[/<prefix>] or a data directory; "
                     "default QUANTLAB_DATA_ORIGIN")
@@ -134,9 +152,7 @@ def _update(args, settings, read=None) -> int:
     say = lambda m: print(m, flush=True)       # noqa: E731 -- hours of output: never sit in a buffer
     st = setup.state(settings)
     if st == "fake":
-        console.status(False, "data/ holds the fake data", console.rel(settings.data_root, folder=True))
-        console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
-        return 1
+        return _fake_data(settings)
     if st == "catch_up":
         if args.years or args.symbols or getattr(args, "source", None):
             print("--years, --symbols and --source are for the first load; this data is already loaded "
@@ -146,27 +162,13 @@ def _update(args, settings, read=None) -> int:
     if st == "resume":
         version = setup.first_load(settings, log=say)
         return _loaded(version)
-    from quantlab.data.load import last_settled_session  # lazy: loads pandas
     only = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
     years = args.years or setup.DEFAULT_YEARS
-    setup.check_own_data(settings)
-    setup.check_years(years)
-    last = last_settled_session()
-    first = setup.start_of(years, last)
-    src = setup.open_source(settings, getattr(args, "source", None))
-    say(f"Checking {src.title} (your key and plan)...")
-    setup.probe(src, first)
-    est = setup.estimate(src, first, last, only)
-    console.fields([("History", f"{first} to {last}"),
-                    ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
-                    (f"{src.title} calls", f"about {est.calls:,}"),
-                    ("Time", f"about {_hours(est.hours)} at {est.rate} calls a minute (slower if your plan allows fewer)"),
-                    ("Disk", f"about {est.disk_gb:g} GB in {console.rel(settings.data_root, folder=True)}")])
+    plan = _plan(settings, setup, years, getattr(args, "source", None), only, say)
     print("\nStop it any time with Ctrl-C: the same command continues where it stopped.")
-    sys.stdout.flush()
-    if not args.yes and (read or input)("Start? [y/N] ").strip().lower() not in ("y", "yes"):
-        print("Nothing fetched.")
+    if not args.yes and not _agreed(read):
         return 1
+    src, est, last = plan
     started = time.monotonic()
 
     def progress(m: str) -> None:              # the loaders say "N calls so far": add how far along the estimate that is
@@ -179,6 +181,96 @@ def _update(args, settings, read=None) -> int:
     from quantlab.data.ingest import french  # lazy: loads pandas
     version = setup.first_load(settings, years, last, only, source=src, french_get=french.download, log=progress)
     return _loaded(version)
+
+
+def _fake_data(settings) -> int:
+    console.status(False, "data/ holds the fake data", console.rel(settings.data_root, folder=True))
+    console.steps([("Move it away, then run again:", f"mv {console.rel(settings.data_root, folder=True)} data-fake")])
+    return 1
+
+
+def _plan(settings, setup, years: float, source: str | None, only: list[str] | None, say):
+    """Check the source with a few requests and print what a first load costs: (source, estimate, last day)."""
+    from quantlab.data.load import last_settled_session  # lazy: loads pandas
+    setup.check_own_data(settings)
+    setup.check_years(years)
+    last = last_settled_session()
+    first = setup.start_of(years, last)
+    src = setup.open_source(settings, source)
+    say(f"Checking {src.title} (your key and plan)...")
+    setup.probe(src, first)
+    est = setup.estimate(src, first, last, only)
+    console.fields([("History", f"{first} to {last}"),
+                    ("Securities", f"{est.securities:,} listed now" + (f", about {est.delisted:,} delisted since {first.year}" if est.delisted else "")),
+                    (f"{src.title} calls", f"about {est.calls:,}"),
+                    ("Time", f"about {_hours(est.hours)} at {est.rate} calls a minute (slower if your plan allows fewer)"),
+                    ("Disk", f"about {est.disk_gb:g} GB in {console.rel(settings.data_root, folder=True)}")])
+    return src, est, last
+
+
+def _agreed(read=None) -> bool:
+    sys.stdout.flush()
+    if (read or input)("Start? [y/N] ").strip().lower() in ("y", "yes"):
+        return True
+    print("Nothing fetched.")
+    return False
+
+
+# -- The data node (quantlab/live/data_node.py) --
+
+def _node_start(args, settings, read=None) -> int:
+    from quantlab.jobs import setup  # lazy: loads pandas
+    setup.check_own_data(settings)
+    st = setup.state(settings)
+    if st == "fake":
+        return _fake_data(settings)
+    if data_node.status(settings) == data_node.RUNNING:
+        console.status(True, "The data node is running already")
+        return _node_status(args, settings)
+    years = None
+    if st == "first":
+        years = args.years or setup.DEFAULT_YEARS
+        _plan(settings, setup, years, None, None, lambda m: print(m, flush=True))
+        print("\nIt runs in the background; if it is stopped, the next start goes on where it was. The laptop must stay awake.")
+        if not args.yes and not _agreed(read):
+            return 1
+    elif args.years:
+        print("--years is for the first load; this data already has its range", file=sys.stderr)
+        return 2
+    print("Starting the data node (the first time its Docker image is built, which takes minutes) ...", flush=True)
+    container = data_node.start(settings, years)
+    console.status(True, "Data node started", f"container {container}")
+    console.steps([("How far it is:", "uv run ql data node logs"), ("Stop it:", "uv run ql data node stop")])
+    return 0
+
+
+def _node_status(args, settings) -> int:
+    state, now = data_node.read_state(settings), data_node.status(settings)
+    running = now == data_node.RUNNING
+    console.status(running, f"Data node: {now}")
+    console.fields([("Data up to", state.get("through")), ("Doing", (state.get("doing") or "nothing due") if running else None),
+                    ("Waiting", state.get("waiting") if running else None), ("Since", state.get("started_at") if running else None)])
+    console.steps([("Its log:", "uv run ql data node logs") if running else ("Start it:", "uv run ql data node start")])
+    return 0 if running else 1
+
+
+def _node_logs(args, settings) -> int:
+    f = data_node.folder(settings) / "node.log"
+    if not f.is_file():
+        print("✗ no data node log yet: start it with uv run ql data node start", file=sys.stderr)
+        return 1
+    for line in f.read_text(encoding="utf-8").splitlines()[-max(1, args.n):]:
+        print(line)
+    return 0
+
+
+def _node_stop(args, settings) -> int:
+    print("Stopping the data node ...", flush=True)
+    if data_node.stop(settings):
+        console.status(True, "Data node stopped", "the data stays; live nodes trade nothing new until it runs again")
+    else:
+        console.status(True, "No data node was running")
+    return 0
 
 
 def _catch_up(settings, setup, say, fresh: bool = False) -> int:

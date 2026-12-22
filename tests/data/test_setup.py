@@ -113,9 +113,10 @@ def test_first_load_runs_every_stage_resumes_and_then_catches_up(store, tmp_path
     assert f["min_date"] == "2021-12-29" and f["max_date"] == "2024-01-02"      # a year after the start, to the next grading day
     assert sorted(p.feature_years) == [2021, 2022, 2023, 2024]
 
+    assert setup.behind(s, date(2024, 1, 5)) and not setup.behind(s, LAST)
     later = FakeFmp(store, date(2024, 1, 8))
     report = setup.catch_up(s, date(2024, 1, 5), source=later.provider(), log=quiet)
     got = Store(s.data_root)
     assert report.day == date(2024, 1, 5) and updated_through(got) == date(2024, 1, 5)
-    assert got.info("features")["max_date"] == "2024-01-08"
+    assert got.info("features")["max_date"] == "2024-01-08" and not setup.behind(s, date(2024, 1, 5))
     assert setup.catch_up(s, date(2024, 1, 5), source=later.provider(), log=quiet) is None        # nothing new: no update
