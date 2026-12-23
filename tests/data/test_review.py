@@ -311,3 +311,36 @@ def test_a_dividend_left_out_is_one_day_in_the_queue_and_an_agent_can_put_it_bac
     t = judged(settings)
     assert t[["kind", "sid", "day", "verdict", "set_by"]].values.tolist() == [["dividend", sid, str(day), "real", "agent:test"]]
     assert not [i for i in review.left_out(settings, s) if i.kind == "dividend"]
+
+
+def test_the_prices_around_many_items_are_read_in_one_query_and_are_the_same(broken):
+    settings, s, _ = broken
+    items = [i for i in review.queue(settings, s) if i.kind != "note"]
+    many = review.around_many(s, [*items, review.Item("note", None, None, None, None, "a note")])
+    assert len(many) == len(items) + 1 and many[-1].empty
+    for item, rows in zip(items, many[:-1], strict=True):
+        pd.testing.assert_frame_equal(rows, review.around(s, item))
+    assert many[0]["flagged"].sum() == 1 and len(many[0]) == 1 + 2 * review.AROUND
+
+
+def test_a_verdict_can_be_taken_back_and_the_item_is_left_out_as_before(broken):
+    settings, s, _ = broken
+    [item] = [i for i in review.queue(settings, s) if i.kind == "price"]
+    before = Q.read_reviews(settings)
+    with pytest.raises(QuantLabError, match="no verdict of yours"):
+        review.undo(settings, item, "real")                       # nobody judged it
+    made = s.manifest["created_at"]
+    assert review.judged_since(settings, made) == 0
+    review.judge(settings, item, "real", "ada", "the exchange's history has this close")
+    assert review.judged_since(settings, made) == 1 and review.judged_since(settings, "2999-01-01T00:00:00Z") == 0
+    assert [i for i in review.queue(settings, s) if i.kind == "price"] == []
+    assert review.undo(settings, item, "real") == 1
+    after = Q.read_reviews(settings)
+    cols = ["kind", "sid", "day", "verdict", "set_by", "note"]
+    pd.testing.assert_frame_equal(after[cols], before[cols])       # the reason it had is back with it
+    assert [i for i in review.queue(settings, s) if i.kind == "price"] == [item]
+
+    review.not_a_stock(settings, item, "ada")
+    assert [i for i in review.queue(settings, s) if i.kind == "price"] == []
+    assert review.undo(settings, item, "not a stock") == 1
+    assert [i for i in review.queue(settings, s) if i.kind == "price"] == [item]

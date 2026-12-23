@@ -130,13 +130,14 @@ def table(head: list[tuple[str, bool]], rows: list[list], empty: str) -> str:
     return f'<div class="x-scroll"><table class="t"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def shell(title: str, sub: str, body: str, script: str = "") -> str:
+def shell(title: str, sub: str, body: str, script: str = "", refresh: int | None = REFRESH) -> str:
+    """refresh: seconds between two reloads; None for a page that keeps what a person typed and updates itself."""
+    reload = f'\n<meta http-equiv="refresh" content="{refresh}">' if refresh else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="{REFRESH}">
+<meta name="viewport" content="width=device-width, initial-scale=1">{reload}
 <title>{e(title)}</title>
 <link rel="stylesheet" href="/assets/node.css">
 </head>

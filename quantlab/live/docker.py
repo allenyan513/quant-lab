@@ -111,15 +111,17 @@ def run(settings, name: str, every: int, broker: str, port: int) -> str:
     return c
 
 
-def run_data_node(settings, years: float | None) -> str:
-    """Start the data node's container (none may be there): the only one that gets the data directory writable."""
+def run_data_node(settings, years: float | None, port: int | None = None) -> str:
+    """Start the data node's container (none may be there): the only one that gets the data directory writable. port: its
+    page (data_api.py), published on 127.0.0.1 only, as a live node's API is."""
     _must(f"starting the container {DATA_NODE}",
           "run", "-d", "--name", DATA_NODE, "--restart", "unless-stopped", "--label", "quantlab.node=1",
+          *(["-p", f"127.0.0.1:{port}:{port}"] if port else []),
           "-v", f"{Path(settings.data_root).resolve()}:/data", *_env_file(settings),
           "-e", f"QUANTLAB_CODE_VERSION={settings.code_version}", *_as_me(),
           "--entrypoint", "sh", IMAGE,
           "-c", 'exec python -m quantlab.live.data_node run "$@" >> /data/node/node.log 2>&1', "node",
-          *(["--years", f"{years:g}"] if years else []), timeout=120)
+          *(["--years", f"{years:g}"] if years else []), *(["--port", str(port), "--host", "0.0.0.0"] if port else []), timeout=120)
     return DATA_NODE
 
 

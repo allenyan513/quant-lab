@@ -59,13 +59,38 @@ The closes are at the source from 16:30. The data node waits until 18:30 because
 | Command | What it does |
 |---|---|
 | `ql data node start [--years N] [--yes]` | Start it (`--years`, `--yes`: for the first load only) |
-| `ql data node status` | Whether it runs, what it is doing, the day the data is at. `ql live list` says the same in a line |
+| `ql data node status` | Whether it runs, what it is doing, the day the data is at, the address of its page. `ql live list` says the same in a line |
 | `ql data node logs [-n 30]` | Its log |
 | `ql data node stop` | Stop it and remove its container. The data stays; live nodes trade nothing new until it runs again |
 
 A live node looks at the data at every wake-up (`follow()` in `quantlab/live/node.py`). When the data is behind it says in `node.log` that it is waiting for the data node (and when the data node is not running, how to start it), shows `waiting for data` on its page, and trades nothing new until the day is there. It cannot write the data even by mistake: its container sees the data directory read-only.
 
-Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them with `ql data review` stays optional.
+Suspect values are left out as in any update ([Suspect values are left out](4-daily-pipeline.md#suspect-values-are-left-out)); looking at them stays optional, with `ql data review` or on the data node's page, below.
+
+### The data node's page: what it is doing, and the review
+
+The data node serves a page at `http://127.0.0.1:8700/` (since 2026-12-22; `ql data node status` prints the address, and if another program has 8700 it takes the next port down). It is the first part of the management page; starting and stopping live nodes from it comes later.
+
+- **The node**: the day the data is at, what it is doing, why it waits when an update did not work, the last update's checks, its log.
+- **The review queue**: every suspect value the updates left out, the most traded stocks first, with tabs for the high priority ones and for each kind. It is the queue of `ql data review` ([Looking at what was left out](4-daily-pipeline.md#looking-at-what-was-left-out)).
+- **The picked item**: the question to answer, what the rule saw, the raw closes and market caps three trading days each side with the days left out shaded, and what each answer does. **Real** puts the values back, **Wrong** keeps them out for good, **Not a stock** stops tracking the security, **Skip** leaves it out as it is. A note or a source can go with the verdict. **Undo** takes back a verdict just given: the item is left out by default again, with its reason.
+
+A verdict goes to `reviews.csv` under the data lock and takes effect at the next update, as one from the command line does. While the data node is writing (a first load, the daily update) the queue can be read and the buttons wait; they come back by themselves.
+
+| Address | What it answers |
+|---|---|
+| `GET /` | The page (`quantlab/live/data_page.py`, `assets/data_node.js`) |
+| `GET /status`, `GET /health`, `GET /logs?n=50` | The node and the data, as JSON |
+| `GET /review` | The queue: every item, without prices |
+| `GET /review/prices?kind=&sid=&first=&last=` | The prices around one item |
+| `POST /review/verdict`, `POST /review/undo` | Record a verdict on one item; take it back |
+| `GET /docs` | Every field (FastAPI's page) |
+
+Unlike a live node's API, this one writes, so who may write matters (`quantlab/live/data_api.py`):
+
+- **This machine only.** Docker publishes the port on `127.0.0.1`. There is no sign-in: before the page is reachable from anywhere else, it needs one.
+- **From this page only.** A write is refused (403) when the request was not addressed to a local name, or was sent by another site's page (a browser says where a request comes from).
+- **Under a name.** Verdicts are recorded as whoever started the data node: their git user name, kept in `node.json` (`by`). With no name set the page shows the queue and takes no verdict.
 
 ### In cloud mode the data node is the cloud service
 
