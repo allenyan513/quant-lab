@@ -17,7 +17,9 @@ from datetime import datetime
 from quantlab.core import NY
 
 from . import data_node
-from .page import e, facts, kpi, panel, ph, pill, shell
+from . import node as live
+from .page import e, facts, kpi, money, panel, pct, ph, pill, shell, table, tone
+from .view import WAITING
 
 REFRESH = 30                # seconds between two looks at the node's state
 
@@ -72,12 +74,39 @@ def top(v: dict) -> str:
     return out + panel(f'<div class="kstrip">{cells}</div>')
 
 
+PILLS = {live.RUNNING: "pill-up", WAITING: "pill-warn", live.CRASHED: "pill-warn", live.FAILED: "pill-down"}
+
+
+def nodes(v: dict) -> str:
+    """The live nodes on this machine, shown only: starting and stopping one stays on the command line."""
+    rows, on = [], [n for n in v["live_nodes"] if n["status"] in (live.RUNNING, WAITING)]
+    for n in v["live_nodes"]:
+        now = e(n["now"]) + (f' <span class="num">{e(n["command"])}</span>' if n["command"] else "")
+        link = f'<a href="http://127.0.0.1:{n["port"]}/">Its page :{n["port"]} ↗</a>' if n["port"] else '<span class="c-muted">no page</span>'
+        orders = "—" if n["orders"] is None else f"{n['orders']} order{'s' * (n['orders'] != 1)}"
+        rows.append([n["name"], (pill(n["broker"]), None), (pill(n["status"], PILLS.get(n["status"], "")), None), n["latest"] or "—",
+                     money(n["equity"]), (pct(n["return"]), tone(n["return"])), orders, (now, None), (link, None)])
+    money_on = [f"{label} {money(sum(n['equity'] or 0 for n in v['live_nodes'] if n['broker'] == b))}"
+                for b, label in ((live.SIM, "simulated"), (live.IBKR, "IBKR paper")) if any(n["broker"] == b for n in v["live_nodes"])]
+    count = len(v["live_nodes"])
+    right = " · ".join([f"{count} node{'s' * (count != 1)}", *([f"{len(on)} running", *money_on] if count else [])])
+    head = [("Strategy", True), ("Broker", True), ("State", True), ("Traded through", True), ("Equity", False), ("Return", False),
+            ("Next open", False), ("Now", True), ("", True)]
+    body = table(head, rows, "")
+    if not rows:
+        body = ('<div class="empty">No live node on this machine yet. Start one from the command line: '
+                '<span class="num">uv run ql live start &lt;name&gt;</span> (a strategy under strategies/). It trades on '
+                'simulated money and shows up here.</div>')
+    else:
+        body += ('<div class="foot-note">This page only shows the nodes. Start and stop one from the command line: '
+                 '<span class="num">uv run ql live start &lt;name&gt;</span>, <span class="num">uv run ql live stop &lt;name&gt;</span>.</div>')
+    return f'<section class="panel nodes" aria-label="Live nodes">{ph("Live nodes", right)}{body}</section>'
+
+
 def bottom(v: dict) -> str:
     log = ('<div class="log">' + "".join(f"<div>{e(line)}</div>" for line in v["log"]) + "</div>") if v["log"] else '<div class="empty">The log is empty.</div>'
-    readers = ", ".join(f"{n['name']} ({n['broker']}{f' :{n['port']}' if n['port'] and n['status'] == 'running' else ''})"
-                        for n in v["live_nodes"]) or "none"
     rows = [("Container", "ql-data"), ("Running since", _ny(v["started_at"]) or "—"), ("Data version", v["data_version"] or "—"),
-            ("History", f"{v['history_from']} to {v['through']}" if v["history_from"] else "—"), ("Live nodes reading it", readers),
+            ("History", f"{v['history_from']} to {v['through']}" if v["history_from"] else "—"),
             ("Verdicts are recorded as", v["by"] or "nobody: set git user.name, start again"),
             ("This page", f"127.0.0.1:{v['port']}, no sign-in" if v["port"] else "this machine only, no sign-in")]
     return (f'<div class="work"><div class="work-main">{panel(ph("Log", "node/node.log · UTC") + log)}</div>'
@@ -93,6 +122,6 @@ REVIEW = """<div class="work" id="review">
 
 def node(v: dict) -> str:
     """The data node's page. v: data_api.view."""
-    body = f'<div id="top" class="part">{top(v)}</div>{REVIEW}<div id="bottom" class="part">{bottom(v)}</div>'
+    body = f'<div id="top" class="part">{top(v)}</div><div id="nodes" class="part">{nodes(v)}</div>{REVIEW}<div id="bottom" class="part">{bottom(v)}</div>'
     script = f'<script>window.QL_REFRESH = {REFRESH};</script><script src="/assets/data_node.js"></script>'
     return shell("Data node · QuantLab", "Data node", body, script, refresh=None)

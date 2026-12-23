@@ -69,9 +69,10 @@ Suspect values are left out as in any update ([Suspect values are left out](4-da
 
 ### The data node's page: what it is doing, and the review
 
-The data node serves a page at `http://127.0.0.1:8700/` (since 2026-12-22; `ql data node status` prints the address, and if another program has 8700 it takes the next port down). It is the first part of the management page; starting and stopping live nodes from it comes later.
+The data node serves a page at `http://127.0.0.1:8700/` (since 2026-12-22; `ql data node status` prints the address, and if another program has 8700 it takes the next port down). It is the management page of the machine: it writes verdicts on the data, and only shows the live nodes. Starting and stopping a node stays on the command line (`ql live start`, `ql live stop`): a page that could start containers would need control of Docker, which is control of the machine, on a page with no sign-in (decided 2026-12-23).
 
 - **The node**: the day the data is at, what it is doing, why it waits when an update did not work, the last update's checks, its log.
+- **The live nodes** (since 2026-12-23; `view.every` in `quantlab/live/view.py`): every node on this machine in a line, on either broker: its state, the day it has traded through, its equity and return, how many orders wait for the next open, and what it is doing in a sentence (waiting for the data node, the strategy's error, when it was stopped, with the command to run). A running node's line links to its own page.
 - **The review queue**: every suspect value the updates left out, the most traded stocks first, with tabs for the high priority ones and for each kind. It is the queue of `ql data review` ([Looking at what was left out](4-daily-pipeline.md#looking-at-what-was-left-out)).
 - **The picked item**: the question to answer, what the rule saw, the raw closes and market caps three trading days each side with the days left out shaded, and what each answer does. **Real** puts the values back, **Wrong** keeps them out for good, **Not a stock** stops tracking the security, **Skip** leaves it out as it is. A note or a source can go with the verdict. **Undo** takes back a verdict just given: the item is left out by default again, with its reason.
 
@@ -80,7 +81,7 @@ A verdict goes to `reviews.csv` under the data lock and takes effect at the next
 | Address | What it answers |
 |---|---|
 | `GET /` | The page (`quantlab/live/data_page.py`, `assets/data_node.js`) |
-| `GET /status`, `GET /health`, `GET /logs?n=50` | The node and the data, as JSON |
+| `GET /status`, `GET /health`, `GET /logs?n=50` | The node and the data, as JSON; `/status` has the live nodes too (`live_nodes`) |
 | `GET /review` | The queue: every item, without prices |
 | `GET /review/prices?kind=&sid=&first=&last=` | The prices around one item |
 | `POST /review/verdict`, `POST /review/undo` | Record a verdict on one item; take it back |

@@ -112,3 +112,8 @@ main { max-width: var(--w-page); margin: 0 auto; padding: var(--gap) var(--page-
 .btn-quiet { font-weight: 500; color: var(--text-2); }
 .recorded { margin: 14px 16px 16px; padding: 14px 16px; border: 1px solid var(--border); background: var(--panel-2); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); }
 .alert { margin: 0 16px 16px; padding: 12px 16px; border: 1px solid var(--down-line); background: var(--down-soft); border-radius: var(--radius); font-size: 13.5px; color: var(--down-ink); overflow-wrap: anywhere; }
+
+/* the data node's page: the live nodes, shown only */
+.nodes .t td:nth-child(8) { white-space: normal; min-width: 280px; padding-top: 10px; padding-bottom: 10px; font-family: var(--font-sans); font-size: 13px; line-height: 18px; color: var(--text-2); }
+.nodes .t td:nth-child(8) .num { font-size: 12px; color: var(--text); }
+.foot-note { padding: 12px 16px; font-size: 13px; color: var(--text-2); border-top: 1px solid var(--border-2); }

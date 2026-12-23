@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from quantlab.cli import main
 from quantlab.core.settings import Settings
 from quantlab.engine import registry
-from quantlab.live import api, node, page, paper, trade, view
+from quantlab.live import api, data_api, data_page, node, page, paper, trade, view
 
 D0, D1 = date(2024, 12, 2), date(2024, 12, 3)
 EVENING = {d: datetime(d.year, d.month, d.day, 23, 0, tzinfo=UTC) for d in (D0, D1)}
@@ -245,3 +245,35 @@ def test_on_ibkr_the_page_says_what_was_sent_and_what_ibkr_said(traded, settings
     assert "1 of 1" in html and "not a US stock, left alone" in html
     record.unlink()
     assert "Not sent to IBKR yet" in TestClient(api.create_app(settings, "daily", trade.IBKR)).get("/").text
+
+
+def test_the_data_nodes_page_lists_every_node_and_says_what_each_is_doing(traded, settings):
+    """Shown only (2026-12-23): the data node's page has no button that starts or stops a node."""
+    [row] = view.every(settings)
+    assert (row["name"], row["broker"], row["status"], row["port"], row["latest"]) == ("daily", "sim", "running", 8701, "2024-12-03")
+    assert row["orders"] == 1 and row["now"] == "1 day written" and row["command"] is None and row["equity"]
+    html = data_page.nodes({"live_nodes": [row]})
+    assert "1 node · 1 running · simulated $" in html and '<a href="http://127.0.0.1:8701/">Its page :8701' in html
+    assert "1 order<" in html and "pill-up" in html and "<button" not in html and "uv run ql live stop" in html
+
+    node._write_state(settings, "daily", waiting="the data is at 2024-12-03: waiting for the data node <b>")
+    [row] = view.every(settings)
+    assert row["status"] == view.WAITING and "pill-warn" in data_page.nodes({"live_nodes": [row]})
+    assert "waiting for the data node &lt;b&gt;" in data_page.nodes({"live_nodes": [row]})      # escaped
+
+    node._write_state(settings, "daily", pid=None, waiting=None, failed="KeyError: 'rsi_14'", stopped_at="2024-12-04T01:00:00Z")
+    [row] = view.every(settings)
+    assert (row["status"], row["now"], row["command"], row["port"]) == ("failed", "KeyError: 'rsi_14'", "uv run ql live logs daily", None)
+    html = data_page.nodes({"live_nodes": [row]})
+    assert "pill-down" in html and "no page" in html and "1 node · 0 running" in html
+
+    node._write_state(settings, "daily", failed=None)
+    [row] = view.every(settings)
+    assert (row["status"], row["now"], row["command"]) == ("stopped", "stopped 2024-12-04; its account stays", "uv run ql live start daily")
+    node._write_state(settings, "daily", pid=1, container="ql-daily-sim", heartbeat=0)
+    [row] = view.every(settings)
+    assert row["status"] == "crashed" and "Docker is not running" in row["now"]
+
+    client = TestClient(data_api.create_app(settings), headers={"host": "127.0.0.1:8700"})
+    assert client.get("/status").json()["live_nodes"][0]["name"] == "daily"
+    assert "Live nodes" in client.get("/part/nodes").text and 'id="nodes"' in client.get("/").text

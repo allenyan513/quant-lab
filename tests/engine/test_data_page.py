@@ -69,6 +69,7 @@ def test_the_page_shows_the_node_and_the_api_gives_the_queue_and_the_prices_arou
     rows = client.get("/review/prices", params={k: item[k] for k in ("kind", "sid", "first", "last")}).json()["prices"]
     assert [r["date"] for r in rows if r["flagged"]] == ["2024-09-04"] and len(rows) == 7
     assert client.get("/part/top").text.startswith('<div class="head"') and "Log" in client.get("/part/bottom").text
+    assert "No live node on this machine yet" in client.get("/part/nodes").text and "0 nodes" in page
     assert client.get("/part/middle").status_code == 422
 
 
