@@ -35,7 +35,8 @@ from quantlab.core.errors import QuantLabError
 from quantlab.data import notes, quality
 from quantlab.data.store import Store
 
-from . import data_node, data_page, node
+from . import data_node, data_page
+from . import view as node_view
 from .api import ASSETS, HOST, STARTED_WITHIN, Served
 
 LOCAL = ("127.0.0.1", "localhost", "[::1]")      # the names this server is asked by; and the only origins a write is taken from
@@ -141,9 +142,9 @@ def create_app(settings) -> FastAPI:
     def this_node() -> HTMLResponse:
         return HTMLResponse(data_page.node(view(settings)))
 
-    @app.get("/part/{which}", include_in_schema=False)     # the page asks for its two changing parts again (data_page.REFRESH)
-    def part(which: Literal["top", "bottom"]) -> HTMLResponse:
-        return HTMLResponse((data_page.top if which == "top" else data_page.bottom)(view(settings)))
+    @app.get("/part/{which}", include_in_schema=False)     # the page asks for its changing parts again (data_page.REFRESH)
+    def part(which: Literal["top", "nodes", "bottom"]) -> HTMLResponse:
+        return HTMLResponse({"top": data_page.top, "nodes": data_page.nodes, "bottom": data_page.bottom}[which](view(settings)))
 
     app.mount("/assets", StaticFiles(directory=ASSETS), name="assets")
     return app
@@ -154,16 +155,15 @@ def create_app(settings) -> FastAPI:
 def view(settings, now: float | None = None) -> dict:
     """The data node in one dict: {"status", "doing", "waiting", "started_at", "by", "port", "through", "data_version",
     "data_made_at", "history_from", "due", "counts" (review.counts; None before any data), "judged_waiting", "checks"
-    ({"day", "passed", "warnings": [names], "failed": [names]} or None), "live_nodes": [{"name", "broker", "status",
-    "port"}], "log": [lines]}. Read from the files beside the data; nothing is fetched."""
+    ({"day", "passed", "warnings": [names], "failed": [names]} or None), "live_nodes": [view.every: each node's state, its
+    account's last day, what it is doing], "log": [lines]}. Read from the files beside the data; nothing is fetched."""
     from quantlab.data import review  # lazy: loads pandas
     state = data_node.read_state(settings)
     out = {"status": data_node.status(settings, now), "doing": state.get("doing"), "waiting": state.get("waiting"),
            "started_at": state.get("started_at"), "by": state.get("by"), "port": state.get("port"),
            "through": None, "data_version": None, "data_made_at": None, "history_from": None,
            "due": data_node.due().isoformat(), "counts": None, "judged_waiting": 0, "checks": _checks(settings),
-           "live_nodes": [{"name": n, "broker": b, "status": node.status(settings, n, broker=b),
-                           "port": node.read_state(settings, n, b).get("port")} for n, b in node.nodes(settings)],
+           "live_nodes": node_view.every(settings, now),
            "log": _log(settings, 12)}
     if (Path(settings.data_root) / "CURRENT").exists():
         s = Store(settings.data_root)

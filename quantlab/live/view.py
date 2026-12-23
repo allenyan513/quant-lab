@@ -2,6 +2,7 @@
 files, node.log, an IBKR send's record. Read-only.
 
     summary(settings, name, broker)  the node in a line: its state and its account's last day
+    every(settings)                  every node on this machine in a line (the data node's page lists them)
     one(settings, name, broker)      everything the page shows
 """
 from __future__ import annotations
@@ -38,6 +39,43 @@ def summary(settings, name: str, broker: str, now: float | None = None) -> dict:
         out["return"] = last["equity"] / start - 1 if start else None
         out["benchmark_return"] = marks[-1] / marks[0] - 1 if len(marks) > 1 else (0.0 if marks else None)
     return out
+
+
+def every(settings, now: float | None = None) -> list[dict]:
+    """Every node on this machine, each its summary plus {"orders": how many orders wait for its next open (None before
+    its first day), "now": what it is doing or why it is not trading, in a sentence, "command": the command that sentence
+    calls for (None while it runs)}."""
+    out = []
+    for name, broker in node.nodes(settings):
+        row = summary(settings, name, broker, now)
+        state = node.read_state(settings, name, broker=broker)
+        me = f"{name}{node.flag(broker)}"
+        row["orders"], row["command"] = _waiting_orders(settings, name, broker, row["latest"]), None
+        if row["status"] == WAITING:
+            row["now"] = state["waiting"]
+        elif row["status"] == node.RUNNING:
+            row["now"] = ("a tick is running" if state.get("ticking")
+                          else (state.get("last_result") or {}).get("detail") or "started: its first tick has not finished")
+        elif row["status"] == node.FAILED:
+            row["now"], row["command"] = state["failed"], f"uv run ql live logs {me}"
+        elif row["status"] == node.CRASHED:
+            row["now"], row["command"] = "went quiet: its container died, or Docker is not running", f"uv run ql live start {me}"
+        else:
+            stopped = (state.get("stopped_at") or "")[:10]
+            row["now"] = f"stopped{f' {stopped}' if stopped else ''}; its account stays"
+            row["command"] = f"uv run ql live start {me}"
+        out.append(row)
+    return out
+
+
+def _waiting_orders(settings, name: str, broker: str, latest: str | None) -> int | None:
+    acct = paper.running(paper.read_accounts(settings.data_root, name, broker))
+    if not acct or not latest:
+        return None
+    try:
+        return len(paper.read_day(settings.data_root, name, acct["id"], date.fromisoformat(latest), broker).get("open_orders") or [])
+    except FileNotFoundError:
+        return None
 
 
 def one(settings, name: str, broker: str, now: float | None = None) -> dict:

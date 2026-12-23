@@ -1,6 +1,6 @@
 /* The review on the data node's page (quantlab/live/data_page.py): the queue from GET /review, the prices around the picked
    item from GET /review/prices, a verdict by POST /review/verdict, taken back by POST /review/undo. The head, the figures
-   and the log are drawn by the server and asked again every QL_REFRESH seconds (GET /part/top, /part/bottom).
+   and the log are drawn by the server and asked again every QL_REFRESH seconds (GET /part/top, /part/nodes, /part/bottom).
    Everything from the data is set as text, never as markup. */
 (function () {
   'use strict';
@@ -191,7 +191,7 @@
 
   // -- The parts the server draws --
   function refresh() {
-    ['top', 'bottom'].forEach(function (id) {
+    ['top', 'nodes', 'bottom'].forEach(function (id) {
       fetch('/part/' + id).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
         .then(function (html) {
           var was = busy();
